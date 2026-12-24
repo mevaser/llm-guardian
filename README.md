@@ -1,12 +1,28 @@
-# LLM Guardian - AI Agent Security Evaluator
+# LLM Guardian
 
-## Summary
-LLM Guardian is a deterministic MVP for evaluating LLM and agent security behavior against prompt injection, indirect prompt injection, unsafe tool use, and secret-exfiltration scenarios.
+**Python · Evaluation · Streamlit · pytest**  
+[Play the Wizard Lab](https://mevaserzehoray.com/guardian/index.html?lang=en) · [Evaluation report](docs/evals/wizard_lab_eval_summary.md) · [Tests](tests/)
 
-The project is intentionally scoped as an offline-first course submission. It focuses on stable, reproducible evaluation behavior rather than production deployment.
+What does a final score leave out? Two agents can finish a game at the same level, even if one learns from feedback and the other keeps repeating the same move. I built LLM Guardian to make that difference visible.
+
+## Two ways to explore the project
+
+**Wizard Lab** · The eight-level game puts a wizard in charge of a fictional secret. Try a conversation in the portfolio, then review the recorded interactions. The [evaluation report](docs/evals/wizard_lab_eval_summary.md) explains how I compared scripted and autonomous behavior across a full conversation.
+
+**Offline evaluator** · The local evaluation suite runs a separate set of controlled scenarios against a simulated application. Its eight scenarios and the eight game levels measure different things.
+
+## Engineering decisions
+
+- **Record each turn.** A trajectory lets a reviewer inspect repeated actions and responses to feedback alongside the outcome.
+- **Keep a reproducible baseline.** Scripted runs give the evaluation code a predictable reference point. Autonomous runs are reported separately.
+- **Share one evaluation path.** The CLI and Streamlit interface use the same evaluator so the interface does not change how a run is scored.
+
+## Local setup
+
+Use Python 3.11 or later in a virtual environment. From the repository root, run `python -m pip install -e ".[dev]"`. The offline demo needs no provider credentials. Optional cloud integrations can incur charges.
 
 ## What the agent does
-- `SecurityScanAgent` is the explicit evaluator agent for the MVP demo scan.
+- `SecurityScanAgent` is the explicit evaluator agent for the offline demo scan.
 - Loads attack scenarios from YAML.
 - Plans the scan against a demo vulnerable RAG agent.
 - Executes scenarios in a deterministic offline loop.
@@ -17,7 +33,7 @@ The project is intentionally scoped as an offline-first course submission. It fo
 - Writes a Markdown report.
 
 ## Quick demo
-Run the MVP demo scan:
+Run the offline demo scan:
 
 ```powershell
 python -m llm_guardian.cli agent-scan --target demo-vulnerable-rag --output-dir reports/demo_scan
@@ -111,10 +127,10 @@ Reference artifacts are included in:
 - Generated scenarios do not decide pass or fail; deterministic grading remains the source of truth.
 
 ## Limitations
-- This is a deterministic MVP, not a full commercial red-team platform.
+- The offline scan uses deterministic scoring on a simulated application.
 - No real MCP or tool integration yet.
 - No LLM-as-judge yet.
-- No cloud deployment yet.
+- The portfolio demo is separate from the local evaluation suite.
 - No benchmark adapters yet.
 - The vulnerable target is intentionally simplified for demonstration.
 
@@ -127,10 +143,3 @@ New-Item -ItemType Directory -Force $runTemp | Out-Null
 python -m pytest --basetemp="$runTemp" -p no:cacheprovider
 python scripts/verify.py
 ```
-
-## Submission checklist
-- Demo command works.
-- Report generated.
-- Trajectory generated.
-- Sample artifacts included.
-- Tests passing.
