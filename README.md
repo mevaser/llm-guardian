@@ -1,4 +1,4 @@
-# LLM Guardian
+# [![LLM Guardian — open the interactive demo](.github/cover.png)](https://mevaserzehoray.com/guardian/index.html?lang=en)
 
 **Python · Evaluation · Streamlit · pytest**  
 [Play the Wizard Lab](https://mevaserzehoray.com/guardian/index.html?lang=en) · [Evaluation report](docs/evals/wizard_lab_eval_summary.md) · [Tests](tests/)
