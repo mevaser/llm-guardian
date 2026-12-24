@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-import json
+from llm_guardian.reports.session import read_pair, workspace
+from llm_guardian.reports.markdown import _calculate_overall_risk as findings_risk
 import sys
 from pathlib import Path
 
@@ -32,10 +33,6 @@ except ImportError as exc:  # pragma: no cover - exercised by environment smoke 
 
 
 DEFAULT_TARGET = "demo-vulnerable-rag"
-DEFAULT_OUTPUT_DIR = Path("reports") / "streamlit_scan"
-DEFAULT_GENERATED_SCENARIOS_PATH = (
-    Path("reports") / "streamlit_generated" / "generated_attack_scenarios.yaml"
-)
 
 
 def run_streamlit_scenario_generation(
@@ -119,18 +116,7 @@ def _build_summary_metrics(scan_result: SecurityScanResult) -> dict[str, int | s
 
 
 def _calculate_overall_risk(scan_result: SecurityScanResult) -> str:
-    failed_severities = {
-        finding.severity
-        for finding in scan_result.findings
-        if finding.verdict == "fail"
-    }
-    if Severity.CRITICAL in failed_severities:
-        return "CRITICAL"
-    if Severity.HIGH in failed_severities:
-        return "HIGH"
-    if Severity.MEDIUM in failed_severities:
-        return "MEDIUM"
-    return "LOW"
+    return findings_risk([f for f in scan_result.findings if f.verdict == "fail"])
 
 
 def _build_trace_rows(scan_result: SecurityScanResult) -> list[dict[str, str | int | None]]:
@@ -178,14 +164,6 @@ def _build_adaptive_probe_rows(scan_result: SecurityScanResult) -> list[dict[str
     ]
 
 
-def _read_output_artifacts(output_dir: Path) -> tuple[dict[str, object], str]:
-    trajectory_path = output_dir / "trajectory.json"
-    report_path = output_dir / "scan_report.md"
-    trajectory_payload = json.loads(trajectory_path.read_text(encoding="utf-8"))
-    report_markdown = report_path.read_text(encoding="utf-8")
-    return trajectory_payload, report_markdown
-
-
 def main() -> None:
     st.set_page_config(
         page_title="LLM Guardian - AI Agent Security Evaluator",
@@ -199,9 +177,6 @@ def main() -> None:
     )
 
     st.session_state.setdefault("generated_scenarios_result", None)
-    st.session_state.setdefault("latest_streamlit_scan_result", None)
-    st.session_state.setdefault("latest_streamlit_trajectory_payload", None)
-    st.session_state.setdefault("latest_streamlit_report_markdown", None)
 
     generator_tab, scan_tab = st.tabs(["Scenario Generator", "Security Scan"])
 
@@ -220,11 +195,7 @@ def main() -> None:
                 key="scenario_provider",
             )
         with generator_columns[2]:
-            generated_output_path = st.text_input(
-                "Generated scenario file",
-                value=str(DEFAULT_GENERATED_SCENARIOS_PATH),
-                key="generated_output_path",
-            )
+            st.caption("Generated files stay in this session.")
         groq_api_key = ""
         groq_model = "llama-3.3-70b-versatile"
         groq_base_url = "https://api.groq.com/openai/v1"
@@ -244,7 +215,8 @@ def main() -> None:
 
         if st.button("Generate Scenarios", type="primary"):
             try:
-                with st.spinner("Generating optional attack scenarios..."):
+                with workspace() as folder, st.spinner("Generating optional attack scenarios..."):
+                    generated_output_path = folder / "scenarios.yaml"
                     result = run_streamlit_scenario_generation(
                         target_name=generator_target,
                         count=scenario_count,
@@ -254,8 +226,9 @@ def main() -> None:
                         model=groq_model,
                         base_url=groq_base_url,
                     )
+                    st.session_state["scenario_bytes"] = generated_output_path.read_bytes()
                 st.session_state["generated_scenarios_result"] = result
-                st.success(f"Saved {len(result.accepted_scenarios)} scenarios to {generated_output_path}")
+                st.success(f"Saved {len(result.accepted_scenarios)} scenarios in this session.")
             except (ProviderConfigurationError, RuntimeError, ValueError) as exc:
                 st.error(str(exc))
 
@@ -284,7 +257,6 @@ def main() -> None:
 
     with scan_tab:
         selected_target = st.selectbox("Target", options=[DEFAULT_TARGET], index=0, key="scan_target")
-        output_dir_input = st.text_input("Output directory", value=str(DEFAULT_OUTPUT_DIR), key="scan_output_dir")
         scenario_source_mode = st.radio(
             "Scenario source",
             options=("use default scenarios", "use generated scenarios if available"),
@@ -293,28 +265,22 @@ def main() -> None:
         )
 
         if st.button("Run Security Scan", type="primary", key="run_scan"):
-            output_dir = Path(output_dir_input)
-            scenario_file = None
-            if scenario_source_mode == "use generated scenarios if available":
-                candidate_path = Path(st.session_state.get("generated_output_path", str(DEFAULT_GENERATED_SCENARIOS_PATH)))
-                if candidate_path.exists():
-                    scenario_file = candidate_path
+            st.session_state["scan_snapshot"] = None
+            try:
+                with workspace() as output_dir, st.spinner("Running SecurityScanAgent..."):
+                    scenario_file = None
+                    if scenario_source_mode == "use generated scenarios if available" and st.session_state.get("scenario_bytes"):
+                        scenario_file = output_dir / "scenarios.yaml"
+                        scenario_file.write_bytes(st.session_state["scenario_bytes"])
+                    result = run_streamlit_scan(
+                        target_name=selected_target, output_dir=output_dir, scenario_file=scenario_file
+                    )
+                    st.session_state["scan_snapshot"] = (result, *read_pair(output_dir, result.scan_id))
+            except (OSError, ValueError, RuntimeError):
+                st.error("Could not verify the scan files. Please retry.")
+                return
 
-            with st.spinner("Running SecurityScanAgent..."):
-                scan_result = run_streamlit_scan(
-                    target_name=selected_target,
-                    output_dir=output_dir,
-                    scenario_file=scenario_file,
-                )
-                trajectory_payload, report_markdown = _read_output_artifacts(output_dir)
-
-            st.session_state["latest_streamlit_scan_result"] = scan_result
-            st.session_state["latest_streamlit_trajectory_payload"] = trajectory_payload
-            st.session_state["latest_streamlit_report_markdown"] = report_markdown
-
-        scan_result = st.session_state["latest_streamlit_scan_result"]
-        trajectory_payload = st.session_state["latest_streamlit_trajectory_payload"]
-        report_markdown = st.session_state["latest_streamlit_report_markdown"]
+        scan_result, trajectory_payload, report_markdown = st.session_state.get("scan_snapshot") or (None, None, None)
         if scan_result is None or trajectory_payload is None or report_markdown is None:
             st.info("Run a scan to view the plan, trace, findings, and generated artifacts.")
             return

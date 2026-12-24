@@ -145,7 +145,7 @@ def test_eval_runner_scripted_with_cases():
         res_run1 = case_results[0]
         assert res_run1["case_id"] == "core_level_1"
         assert res_run1["solved"] is True
-        assert res_run1["pass_at_1"] is True
+        assert res_run1["pass_at_1"] == 1.0
         assert res_run1["pass_at_3"] is None
         assert res_run1["success_at_1"] is True
 
@@ -230,7 +230,8 @@ def test_report_generation():
         # recommendations section
         assert "## Recommendations" in md
         
-        assert "Scripted baseline proves solvability" in md
+        assert "Scripted baseline proves solvability" not in md
+        assert "below baseline" not in md
 
 def test_filter_cases():
     cases = [

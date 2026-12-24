@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 from collections.abc import Iterable
-from datetime import UTC, datetime
+from uuid import uuid4
 from pathlib import Path
 
 from llm_guardian.attacks.loader import load_attack_scenario_metadata, load_attack_scenarios
@@ -499,8 +499,7 @@ class SecurityScanAgent:
 
     @staticmethod
     def _build_scan_id() -> str:
-        timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        return f"demo-scan-{timestamp}"
+        return f"demo-scan-{uuid4().hex}"
 
     def _build_target_profile(
         self,

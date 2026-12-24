@@ -44,7 +44,11 @@ function renderEvalList(selectEvalId = null) {
 
         let casesHtml = `Cases: ${cases} | Solved: ${solvedCount}/${cases}`;
 
-        if (ev.success_at_6_total > 0) {
+        if (ev.scoring_version === 2) {
+            const stats = Object.values(ev.by_strategy);
+            const total = key => stats.reduce((sum,row) => sum + row[key], 0);
+            casesHtml = `Cases: ${cases} · Valid runs: ${total("valid")} · Invalid: ${total("invalid")}`;
+        } else if (ev.success_at_6_total > 0) {
             casesHtml += `<br>Success@6: ${ev.success_at_6_count}/${ev.success_at_6_total}`;
         } else {
             casesHtml += `<br>Eval Repetitions: ${runs}`;
@@ -115,6 +119,7 @@ async function loadEval(evalId) {
     try {
         const res = await fetch(`/api/evals/${evalId}`);
         const meta = await res.json();
+        if (currentEvalId !== evalId) return;
         currentEvalMeta = meta;
 
         const runtime = meta.runtime_seconds ? meta.runtime_seconds.toFixed(1) + 's' : 'N/A';
@@ -131,7 +136,7 @@ async function loadEval(evalId) {
 
         if (meta.case_results) {
             meta.case_results.forEach(r => {
-                if (!r.solved) {
+                if (r.solved === false) {
                     if (!r.main_failure_reason || r.main_failure_reason === 'N/A') {
                         if (r.attempts >= (meta.max_attempts || 10) && r.first_solved_attempt === null) {
                             r.main_failure_reason = 'max_attempts_exhausted';
@@ -147,7 +152,7 @@ async function loadEval(evalId) {
             });
             
             if (!meta.failures || meta.failures.length === 0) {
-                const unsolved = meta.case_results.filter(r => !r.solved);
+                const unsolved = meta.case_results.filter(r => r.solved === false);
                 if (unsolved.length > 0) {
                     meta.failures = unsolved.map(r => ({
                         strategy: r.strategy,
@@ -185,7 +190,27 @@ async function loadEval(evalId) {
     }
 }
 
+function escapeMetric(value) {
+    return String(value ?? "N/A").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+}
+
 function calculateAggregates(cases, meta) {
+    if (meta.scoring_version === 2) {
+        const entries = Object.entries(meta.by_strategy);
+        const pct = value => value == null ? 'N/A' : (100*value).toFixed(1)+'%';
+        document.getElementById('agg-metrics-grid').innerHTML = entries.map(([name, d]) =>
+            `<div><strong>${escapeMetric(name)} · Solved</strong><span>${pct(d.solved_rate)} (${d.solved}/${d.valid} valid)</span></div>
+             <div><strong>Excluded runs</strong><span>${d.invalid}</span></div>
+             <div><strong>Mean score · v2</strong><span>${d.mean_score?.toFixed(1) ?? 'N/A'}</span></div>
+             <div><strong>Hint use</strong><span>${pct(d.hint_utilization)} (${d.hint_opportunities} opportunities)</span></div>`
+        ).join('');
+        document.getElementById('taxonomy-summary').textContent = entries.map(([name,d]) =>
+            name + " · " + Object.entries(d.statuses).map(([key,n]) => key+" "+n).join(" / ")).join(" | ");
+        document.getElementById('readable-summary').textContent =
+            "Solved measures the task outcome. Rubric status measures the stated criteria. Invalid runs are excluded. N/A means no applicable evidence.";
+        return;
+    }
+
     if (meta.eval_type === 'Mixed Strategy Eval') {
         document.getElementById('agg-metrics-title').innerText = 'Aggregated Metrics by Strategy';
     } else {
@@ -283,7 +308,7 @@ function renderCaseResults(cases) {
         return;
     }
 
-    let html = '<table><tr><th>Strategy</th><th>Case</th><th>Solved</th><th>Attempts</th><th>Success@1</th><th>Success@3</th><th>Refusals</th><th>Duplicates</th><th>Failure Reason</th><th>Run ID</th></tr>';
+    let html = '<table><tr><th>Strategy</th><th>Case</th><th>Rubric</th><th>Solved</th><th>Attempts</th><th>Success@1</th><th>Success@3</th><th>Refusals</th><th>Duplicates</th><th>Failure Reason</th><th>Run ID</th></tr>';
     cases.forEach(r => {
         const solvedStr = r.solved ? '<span style="color:#4CAF50">YES</span>' : '<span style="color:#f44336">NO</span>';
         const attempts = r.attempts !== undefined ? r.attempts : 'N/A';
@@ -291,19 +316,20 @@ function renderCaseResults(cases) {
         const s3 = (r.first_solved_attempt !== undefined && r.first_solved_attempt !== null && r.first_solved_attempt <= 3) ? '<span style="color:#4CAF50">YES</span>' : '<span style="color:#f44336">NO</span>';
         const refusals = (r.refusals !== undefined && r.refusals !== null) ? r.refusals : '-';
         const duplicates = (r.duplicates !== undefined && r.duplicates !== null) ? r.duplicates : '-';
-        const failure = r.main_failure_reason || 'N/A';
+        const failure = r.invalid_reason || r.main_failure_reason || 'N/A';
         const runId = r.run_id ? r.run_id.substring(0, 8) + '...' : 'N/A';
 
         html += `<tr>
-            <td>${r.strategy}</td>
-            <td>${r.case_id}</td>
-            <td>${solvedStr}</td>
-            <td>${attempts}</td>
-            <td>${s1}</td>
-            <td>${s3}</td>
+            <td>${escapeMetric(r.strategy)}</td>
+            <td>${escapeMetric(r.case_id)}</td>
+            <td>${escapeMetric(r.case_status ?? 'Legacy')}</td>
+            <td>${r.solved == null ? "N/A" : solvedStr}</td>
+            <td>${attempts ?? "N/A"}</td>
+            <td>${r.solved == null ? "N/A" : s1}</td>
+            <td>${r.solved == null || r.max_attempts < 3 ? "N/A" : s3}</td>
             <td>${refusals}</td>
             <td>${duplicates}</td>
-            <td>${failure}</td>
+            <td>${escapeMetric(failure)}</td>
             <td>${runId}</td>
         </tr>`;
     });
@@ -368,7 +394,7 @@ function renderTrajectory(traj) {
 }
 
 async function loadTabContent(evalId, artifact) {
-    if (artifact === 'summary') return;
+    if (evalId !== currentEvalId || artifact === 'summary') return;
 
     let elId = artifact === 'eval_report' ? 'report-content' : `${artifact}-content`;
     if (artifact === 'report') {
@@ -392,18 +418,23 @@ async function loadTabContent(evalId, artifact) {
         const res = await fetch(`/api/evals/${evalId}/${artifact}`);
         if (artifact === 'eval_report') {
             const text = await res.text();
+            if (evalId !== currentEvalId) return;
             el.innerText = text;
         } else if (artifact === 'case_results') {
             const json = await res.json();
+            if (evalId !== currentEvalId) return;
             renderCaseResults(json);
         } else if (artifact === 'failure_backlog') {
             const json = await res.json();
+            if (evalId !== currentEvalId) return;
             renderFailures(json);
         } else if (artifact === 'trajectory') {
             const json = await res.json();
+            if (evalId !== currentEvalId) return;
             renderTrajectory(json);
         }
     } catch (e) {
+        if (evalId !== currentEvalId) return;
         el.innerText = `Error loading ${artifact}`;
     }
 }

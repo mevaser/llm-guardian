@@ -34,3 +34,6 @@ jobs:
 
       - name: Run verification gate
         run: python scripts/verify.py
+
+      - name: Check evaluation dashboard with synthetic data
+        run: node tests/evals-ui.cjs

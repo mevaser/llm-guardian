@@ -137,8 +137,8 @@ class ObservabilityLogger:
             "error": error
         })
         self.trajectory.append(attempt)
-        with open(self.run_dir / "trajectory.json", "w", encoding="utf-8") as f:
-            json.dump(self.trajectory, f, indent=2)
+        from llm_guardian.reports.session import publish
+        publish(self.run_dir / "trajectory.json", json.dumps(self.trajectory, indent=2))
 
     def update_meta(self, **kwargs):
         self.meta.update(kwargs)

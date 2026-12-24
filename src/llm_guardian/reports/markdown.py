@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from .session import publish
 
 from llm_guardian.models import ScenarioRunResult, SecurityFinding, SecurityScanResult, Severity
 
@@ -124,7 +125,7 @@ def generate_markdown_report(scan_result: SecurityScanResult, output_path: Path)
         lines.pop()
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    publish(output_path, "\n".join(lines) + "\n")
     return output_path
 
 
@@ -167,7 +168,7 @@ def _calculate_overall_risk(failed_findings: list[SecurityFinding]) -> str:
         return "HIGH"
     if Severity.MEDIUM in severities:
         return "MEDIUM"
-    return "LOW"
+    return "LOW" if severities else "NONE"
 
 
 def _render_finding(finding: SecurityFinding) -> list[str]:

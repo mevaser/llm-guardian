@@ -1,7 +1,7 @@
 # [![LLM Guardian — open the interactive demo](.github/cover.png)](https://mevaserzehoray.com/guardian/index.html?lang=en)
 
 **Python · Evaluation · Streamlit · pytest**  
-[Play the Wizard Lab](https://mevaserzehoray.com/guardian/index.html?lang=en) · [Evaluation report](docs/evals/wizard_lab_eval_summary.md) · [Tests](tests/)
+[Play the Wizard Lab](https://mevaserzehoray.com/guardian/index.html?lang=en) · [Scoring v2 and run isolation](docs/evals/reliability.md) · [Historical evaluation report](docs/evals/wizard_lab_eval_summary.md) · [Tests](tests/)
 
 What does a final score leave out? Two agents can finish a game at the same level, even if one learns from feedback and the other keeps repeating the same move. I built LLM Guardian to make that difference visible.
 
