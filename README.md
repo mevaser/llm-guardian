@@ -1,5 +1,9 @@
 # [![LLM Guardian — open the interactive demo](.github/cover.png)](https://mevaserzehoray.com/guardian/index.html?lang=en)
 
+**[Try the demo](https://mevaserzehoray.com/guardian/index.html?lang=en) · [Improved code](https://github.com/mevaser/llm-guardian/tree/feature/evaluation-reliability) · [Test results](https://github.com/mevaser/llm-guardian/actions/runs/51613503215) · [Original version](https://github.com/mevaser/llm-guardian/tree/c7d107d5d1d9df183095f7eb8793c1263b55c0f0)**
+
+> **Engineering follow-up** — I separated task success from evaluation coverage, validated run records and isolated dashboard sessions.
+
 **Python · Evaluation · Streamlit · pytest**  
 [Play the Wizard Lab](https://mevaserzehoray.com/guardian/index.html?lang=en) · [Evaluation report](docs/evals/wizard_lab_eval_summary.md) · [Tests](tests/)
 
